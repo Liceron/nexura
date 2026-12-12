@@ -1,6 +1,82 @@
+<div align="center">
+
 # Nexura
 
+**Build, run and govern AI agents.**
+
+Write agents with the open-source Python SDK, connect workflow steps in the browser Studio, and run them
+locally or in the hosted workspace. Before a risky tool call runs, the agent can pause until a person
+approves that exact call.
+
+[Website](https://nexura.liceron.in) ·
+[Documentation](https://nexura.liceron.in/docs) ·
+[Quickstart](#quickstart) ·
+[Approvals](https://nexura.liceron.in/docs/approvals) ·
+[Changelog](https://github.com/Liceron/nexura/blob/main/CHANGELOG.md) ·
+[Issues](https://github.com/Liceron/nexura/issues)
+<!-- TODO(founder): add a community link here (Discord, forum or GitHub Discussions) once one exists. -->
+
+[![License: Apache-2.0](https://img.shields.io/github/license/Liceron/nexura)](https://github.com/Liceron/nexura/blob/main/LICENSE)
+[![nexura-agents on PyPI](https://img.shields.io/pypi/v/nexura-agents?label=nexura-agents)](https://pypi.org/project/nexura-agents/)
+[![nexura-runtime on PyPI](https://img.shields.io/pypi/v/nexura-runtime?label=nexura-runtime)](https://pypi.org/project/nexura-runtime/)
+[![@liceron/nexura-sdk on npm](https://img.shields.io/npm/v/@liceron/nexura-sdk?label=%40liceron%2Fnexura-sdk)](https://www.npmjs.com/package/@liceron/nexura-sdk)
+![Status: alpha](https://img.shields.io/badge/status-alpha-c2412d)
+
+</div>
+
+<!-- TODO(founder): replace this still with a short demo GIF (10-20 s, under 5 MB): a run pauses on a refund, a person reviews the exact call and approves, the run completes. Keep the link to the full recording. -->
+<p align="center">
+  <a href="https://github.com/Liceron/nexura/blob/main/docs/media/demo-exact-action-approval.mp4"><img src="https://raw.githubusercontent.com/Liceron/nexura/main/docs/media/demo-exact-action-approval.png" alt="Nexura Studio: a paused refund action showing its exact arguments and expiry, with Reject and Approve action buttons" width="800"></a>
+  <br>
+  <sub>Local Studio, offline with a fake model: the exact action and arguments a person approves. Click to play the recording.</sub>
+</p>
+
 Nexura is a typed Python SDK for operational agents and approval-gated workflows, with an optional local REST service, TypeScript API client and browser Studio. Use `nexura-agents` for the standalone agent SDK (just `httpx` and `pydantic`), or `nexura-runtime` for durable workflows, RAG, evaluations and the service. Python runs the workflows; Studio and the TypeScript client use the same API.
+
+## Quickstart
+
+Run a first agent with no API key and no network calls. `FakeModel` is a deterministic local stand-in for a real model.
+
+**1. Install** the standalone agent SDK (Python 3.11-3.13):
+
+```bash
+pip install nexura-agents
+```
+
+**2. Save** this as `quickstart.py`:
+
+```python
+from nexura_agents import Agent, FakeModel, Runner, ToolCall, tool
+
+
+@tool
+async def lookup_order(order_id: str) -> dict[str, str]:
+    """Look up order delivery status."""
+    return {"order_id": order_id, "status": "Out for Delivery"}
+
+
+agent = Agent(
+    name="SupportBot",
+    instructions="You are a helpful customer support agent.",
+    model=FakeModel(
+        responses=[
+            [ToolCall(id="call_1", name="lookup_order", arguments={"order_id": "ORD-101"})],
+            "Order ORD-101 is out for delivery.",
+        ]
+    ),
+    tools=[lookup_order],
+)
+result = Runner().run(agent, "Where is my order ORD-101?")
+print(result.tool_calls_count, result.final_output)
+```
+
+**3. Run** it:
+
+```bash
+python quickstart.py
+```
+
+Output: `1 Order ORD-101 is out for delivery.` (one tool call, then the answer). Next, [try an approval](#try-an-approval-keyless), or connect a real model with [Models and providers](https://github.com/Liceron/nexura/blob/main/docs/providers.md).
 
 ## Review the exact action
 
@@ -16,7 +92,7 @@ Agents and workflow steps can share a budget that reserves estimated cost before
 
 ## Install
 
-**Alpha (0.4).** `nexura-runtime` and its add-ons need Python 3.12; `nexura-agents`, `nexura-guardrails` and `nexura-vertex` run on Python 3.11-3.13. Install from PyPI and npm:
+**Alpha (0.9.3).** `nexura-runtime` and its add-ons need Python 3.12; `nexura-agents`, `nexura-guardrails` and `nexura-vertex` run on Python 3.11-3.13. Install from PyPI and npm:
 
 ```bash
 pip install "nexura-runtime[studio]"   # platform + REST service
@@ -53,36 +129,9 @@ Core runtime dependencies are `httpx`, `pydantic`, `packaging` and `cryptography
 
 `nexura-agents[litellm]` adds LiteLLM and `nexura-agents[otel]` adds tracing. Use `nexura-sandbox[wasi]` for WASI. Earlier `postgres`, `vector`, `vertex` and `sandbox-wasi` extras became the separate packages above. Missing dependencies are reported as `MODULE_UNAVAILABLE` rather than silently skipped.
 
-## Five-minute quickstart (keyless)
+## Try an approval (keyless)
 
-After `uv sync`, save this as `quickstart.py` and run `uv run python quickstart.py`. `FakeModel` is a deterministic local fake: no API keys or network calls.
-
-```python
-from nexura_runtime import Agent, FakeModel, Runner, ToolCall, tool
-
-
-@tool
-async def lookup_order(order_id: str) -> dict[str, str]:
-    """Look up order delivery status."""
-    return {"order_id": order_id, "status": "Out for Delivery"}
-
-
-agent = Agent(
-    name="SupportBot",
-    instructions="You are a helpful customer support agent.",
-    model=FakeModel(
-        responses=[
-            [ToolCall(id="call_1", name="lookup_order", arguments={"order_id": "ORD-101"})],
-            "Order ORD-101 is out for delivery.",
-        ]
-    ),
-    tools=[lookup_order],
-)
-result = Runner().run(agent, "Where is my order ORD-101?")
-print(result.tool_calls_count, result.final_output)
-```
-
-Output: `1 Order ORD-101 is out for delivery.` To try approval next, save this independent example as `approval.py` and run `uv run python approval.py`:
+Approval-gated workflows are in `nexura-runtime` (Python 3.12). Run `pip install nexura-runtime`, save this as `approval.py` and run `python approval.py`. From a source checkout, run `uv sync`, then `uv run python approval.py`. The handler below is a local fake; no payment is sent.
 
 ```python
 import asyncio
